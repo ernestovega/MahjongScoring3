@@ -106,65 +106,82 @@ fun GameTable(
         else -> Corner.BOTTOM_START
     }
 
-    Column(Modifier.fillMaxSize().background(MmColors.GrayLight)) {
-        if (game.gameName.isNotEmpty()) {
-            Text(
-                text = game.gameName,
-                color = MmColors.GrayDiffs,
-                fontWeight = FontWeight.Bold,
-                fontStyle = FontStyle.Italic,
-                fontSize = 20.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(MmDimens.StandardMargin).testTag("tvGameTableGameName"),
+    // The round labels and the FAB sit in the corners of the table area. In landscape they go to the real
+    // corners, next to the tabs, so the game name gets side padding to keep clear of them.
+    val corners: @Composable BoxScope.() -> Unit = {
+        // Round number labels in the corners not used by the FAB
+        Corner.entries.filter { it != fabCorner }.forEach { corner ->
+            RoundNumberLabel(game, corner)
+        }
+        FloatingActionButton(
+            onClick = rememberSecureClick(action = if (game.isEnded) onRankingClick else onDiceClick),
+            backgroundColor = MmColors.Accent,
+            contentColor = MmColors.White,
+            modifier = Modifier
+                .align(fabCorner.alignment())
+                .padding(MmDimens.StandardMargin)
+                // MS2 asks for 64dp, but the FloatingActionButton (fabSize normal) draws at 56dp
+                .size(56.dp)
+                .testTag("fabGameTable"),
+        ) {
+            Icon(
+                painter = painterResource(if (game.isEnded) Res.drawable.ic_trophy_white else Res.drawable.ic_dice),
+                contentDescription = stringResource(Res.string.throw_dice),
             )
         }
-        Box(Modifier.fillMaxSize()) {
-            when (seatsArrangement) {
-                SeatsArrangement.RANKING -> SeatsByRanking(
-                    game = game,
-                    states = states,
-                    seatsDiffs = tableDiffs.seatsDiffs,
-                    showDiffs = showDiffs,
-                    isDiffsButtonVisible = isDiffsCalcsFeatureEnabled,
-                    onSeatClick = { if (!game.isEnded) onSeatClick(it) },
-                    onToggleDiffs = onToggleDiffs,
-                )
-                else -> SeatsBySeat(
-                    game = game,
-                    arrangement = seatsArrangement,
-                    states = states,
-                    seatsDiffs = tableDiffs.seatsDiffs,
-                    showDiffs = showDiffs,
-                    isDiffsButtonVisible = isDiffsCalcsFeatureEnabled,
-                    onSeatClick = { if (!game.isEnded) onSeatClick(it) },
-                    onToggleDiffs = onToggleDiffs,
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(MmColors.GrayLight)) {
+        val isLandscape = maxWidth > maxHeight
+        Column(Modifier.fillMaxSize()) {
+            if (game.gameName.isNotEmpty()) {
+                Text(
+                    text = game.gameName,
+                    color = MmColors.GrayDiffs,
+                    fontWeight = FontWeight.Bold,
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 20.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = if (isLandscape) GameNameCornerClearance else 0.dp)
+                        .padding(MmDimens.StandardMargin)
+                        .testTag("tvGameTableGameName"),
                 )
             }
-            // Round number labels in the corners not used by the FAB
-            Corner.entries.filter { it != fabCorner }.forEach { corner ->
-                RoundNumberLabel(game, corner)
-            }
-            FloatingActionButton(
-                onClick = rememberSecureClick(action = if (game.isEnded) onRankingClick else onDiceClick),
-                backgroundColor = MmColors.Accent,
-                contentColor = MmColors.White,
-                modifier = Modifier
-                    .align(fabCorner.alignment())
-                    .padding(MmDimens.StandardMargin)
-                    // MS2 asks for 64dp, but the FloatingActionButton (fabSize normal) draws at 56dp
-                    .size(56.dp)
-                    .testTag("fabGameTable"),
-            ) {
-                Icon(
-                    painter = painterResource(if (game.isEnded) Res.drawable.ic_trophy_white else Res.drawable.ic_dice),
-                    contentDescription = stringResource(Res.string.throw_dice),
-                )
+            Box(Modifier.fillMaxSize()) {
+                when (seatsArrangement) {
+                    SeatsArrangement.RANKING -> SeatsByRanking(
+                        game = game,
+                        states = states,
+                        seatsDiffs = tableDiffs.seatsDiffs,
+                        showDiffs = showDiffs,
+                        isDiffsButtonVisible = isDiffsCalcsFeatureEnabled,
+                        onSeatClick = { if (!game.isEnded) onSeatClick(it) },
+                        onToggleDiffs = onToggleDiffs,
+                    )
+                    else -> SeatsBySeat(
+                        game = game,
+                        arrangement = seatsArrangement,
+                        states = states,
+                        seatsDiffs = tableDiffs.seatsDiffs,
+                        showDiffs = showDiffs,
+                        isDiffsButtonVisible = isDiffsCalcsFeatureEnabled,
+                        onSeatClick = { if (!game.isEnded) onSeatClick(it) },
+                        onToggleDiffs = onToggleDiffs,
+                    )
+                }
+                if (!isLandscape) corners()
             }
         }
+        if (isLandscape) corners()
     }
 }
+
+/** Space each side of the game name keeps free for the corner labels and the FAB in landscape. */
+private val GameNameCornerClearance = 80.dp
 
 private fun Corner.alignment(): Alignment =
     when (this) {
