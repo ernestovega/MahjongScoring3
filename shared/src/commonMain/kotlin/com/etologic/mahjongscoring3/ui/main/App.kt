@@ -42,6 +42,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.Color
@@ -156,6 +157,8 @@ private fun MainScaffold(mainViewModel: MainViewModel, currentLanguage: String?)
     val closeDrawer: () -> Unit = { scope.launch { scaffoldState.drawerState.close() } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
+    // In landscape the keyboard leaves little height, so the bottom navigation hides while it is open
+    val isBottomBarHidden = maxWidth > maxHeight && insets.ime.getBottom(LocalDensity.current) > 0
     CompositionLocalProvider(
         LocalShowSnackbar provides showSnackbar,
         LocalActionBarMetrics provides actionBarMetrics(maxWidth, maxHeight),
@@ -186,6 +189,7 @@ private fun MainScaffold(mainViewModel: MainViewModel, currentLanguage: String?)
                 )
             },
             bottomBar = {
+                if (!isBottomBarHidden) {
                 // The tag is first so its bounds include the navigation bar padding, like MS2 bottomNavigationView
                 Box(
                     Modifier.testTag("bottomNavigationView").fillMaxWidth().shadow(BottomNavigationDefaults.Elevation).background(MmColors.Primary)
@@ -209,6 +213,7 @@ private fun MainScaffold(mainViewModel: MainViewModel, currentLanguage: String?)
                     BottomItem(Routes.OLD_GAMES, painterResource(Res.drawable.ic_history_black_24px), stringResource(Res.string.old_games), currentRoute, true, navController)
                     BottomItem(Routes.GAME, painterResource(Res.drawable.ic_play_arrow_white_24px), stringResource(Res.string.game), currentRoute, activeGameId != NOT_SET_GAME_ID, navController)
                     BottomItem(Routes.COMBINATIONS, painterResource(Res.drawable.ic_format_list_numbered_black_24dp), stringResource(Res.string.combinations), currentRoute, true, navController)
+                }
                 }
                 }
             },

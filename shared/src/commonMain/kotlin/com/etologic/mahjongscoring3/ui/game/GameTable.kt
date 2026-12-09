@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -131,8 +132,9 @@ fun GameTable(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(MmColors.GrayLight)) {
-        val isLandscape = maxWidth > maxHeight
+    // Uses the window size: a BoxWithConstraints here adds a subcomposition, and the iOS tests then crashed now and then on teardown
+    val isLandscape = LocalWindowInfo.current.containerSize.let { it.width > it.height }
+    Box(Modifier.fillMaxSize().background(MmColors.GrayLight)) {
         Column(Modifier.fillMaxSize()) {
             if (game.gameName.isNotEmpty()) {
                 Text(

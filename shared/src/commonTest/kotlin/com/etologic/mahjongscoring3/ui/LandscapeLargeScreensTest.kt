@@ -5,6 +5,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -305,7 +306,7 @@ class LandscapeLargeScreensTest : UiTestBase() {
         awaitView("combinationsFragment")
     }
 
-    /** The keyboard covers about half of a landscape screen. */
+    /** The keyboard covers about half of a landscape screen, so the bottom navigation hides. */
     @Test
     fun combinationsSearchWithKeyboard() = check("combinations_search_keyboard") { screen ->
         click("bottomNavigation_combinations")
@@ -313,6 +314,8 @@ class LandscapeLargeScreensTest : UiTestBase() {
         click("action_search")
         view("etCombinationsSearch").performTextReplacement("dragon")
         sendInsets(systemBars = WindowInsets(0, 0, 0, 0), ime = WindowInsets(bottom = (screen.heightDp * 0.45f).dp))
+        waitForIdle()
+        onNodeWithTag("bottomNavigationView").assertDoesNotExist()
     }
 
     @Test
