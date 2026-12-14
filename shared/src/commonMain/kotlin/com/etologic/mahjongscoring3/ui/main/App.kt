@@ -5,7 +5,7 @@ import com.etologic.mahjongscoring3.ui.common.actionBarMetrics
 import com.etologic.mahjongscoring3.ui.common.LocalActionBarMetrics
 import androidx.compose.ui.draw.shadow
 import androidx.compose.material.BottomNavigationDefaults
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +42,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.Color
@@ -156,6 +157,8 @@ private fun MainScaffold(mainViewModel: MainViewModel, currentLanguage: String?)
     val closeDrawer: () -> Unit = { scope.launch { scaffoldState.drawerState.close() } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
+    // In landscape the keyboard leaves little height, so the bottom navigation hides while it is open
+    val isBottomBarHidden = maxWidth > maxHeight && insets.ime.getBottom(LocalDensity.current) > 0
     CompositionLocalProvider(
         LocalShowSnackbar provides showSnackbar,
         LocalActionBarMetrics provides actionBarMetrics(maxWidth, maxHeight),
@@ -186,15 +189,23 @@ private fun MainScaffold(mainViewModel: MainViewModel, currentLanguage: String?)
                 )
             },
             bottomBar = {
+                if (!isBottomBarHidden) {
                 // The tag is first so its bounds include the navigation bar padding, like MS2 bottomNavigationView
                 Box(
                     Modifier.testTag("bottomNavigationView").fillMaxWidth().shadow(BottomNavigationDefaults.Elevation).background(MmColors.Primary)
                         .windowInsetsPadding(insets.bars.only(WindowInsetsSides.Bottom)),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                // MS2 BottomNavigationView items are at most 168dp wide and centered (tablets and landscape)
+                // MS2 BottomNavigationView items are at most 168dp wide and centered (tablets and landscape).
+                // Its menu view then gives each item one of the pixels left over, so they are 168dp + 1px wide.
                 BottomNavigation(
-                    modifier = Modifier.widthIn(max = BOTTOM_NAVIGATION_ITEM_MAX_WIDTH * 3),
+                    modifier = Modifier.layout { measurable, constraints ->
+                        val itemCount = 3
+                        val itemsMaxWidth = BOTTOM_NAVIGATION_ITEM_MAX_WIDTH.roundToPx() * itemCount
+                        val leftOver = (constraints.maxWidth - itemsMaxWidth).coerceIn(0, itemCount)
+                        val placeable = measurable.measure(constraints.copy(maxWidth = minOf(constraints.maxWidth, itemsMaxWidth + leftOver)))
+                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                    },
                     backgroundColor = MmColors.Primary,
                     contentColor = MmColors.White,
                     elevation = 0.dp,
@@ -202,6 +213,7 @@ private fun MainScaffold(mainViewModel: MainViewModel, currentLanguage: String?)
                     BottomItem(Routes.OLD_GAMES, painterResource(Res.drawable.ic_history_black_24px), stringResource(Res.string.old_games), currentRoute, true, navController)
                     BottomItem(Routes.GAME, painterResource(Res.drawable.ic_play_arrow_white_24px), stringResource(Res.string.game), currentRoute, activeGameId != NOT_SET_GAME_ID, navController)
                     BottomItem(Routes.COMBINATIONS, painterResource(Res.drawable.ic_format_list_numbered_black_24dp), stringResource(Res.string.combinations), currentRoute, true, navController)
+                }
                 }
                 }
             },
@@ -328,7 +340,7 @@ private fun Drawer(
         platformActions.openUrl(url)
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().testTag("navigationView").verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().height(MmDimens.DrawerHeaderHeight)) {
             Image(
                 painter = painterResource(Res.drawable.bg_drawer_header),

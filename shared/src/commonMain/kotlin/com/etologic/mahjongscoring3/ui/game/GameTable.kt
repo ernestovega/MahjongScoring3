@@ -31,10 +31,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -96,65 +107,83 @@ fun GameTable(
         else -> Corner.BOTTOM_START
     }
 
-    Column(Modifier.fillMaxSize().background(MmColors.GrayLight)) {
-        if (game.gameName.isNotEmpty()) {
-            Text(
-                text = game.gameName,
-                color = MmColors.GrayDiffs,
-                fontWeight = FontWeight.Bold,
-                fontStyle = FontStyle.Italic,
-                fontSize = 20.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(MmDimens.StandardMargin).testTag("tvGameTableGameName"),
+    // The round labels and the FAB sit in the corners of the table area. In landscape they go to the real
+    // corners, next to the tabs, so the game name gets side padding to keep clear of them.
+    val corners: @Composable BoxScope.() -> Unit = {
+        // Round number labels in the corners not used by the FAB
+        Corner.entries.filter { it != fabCorner }.forEach { corner ->
+            RoundNumberLabel(game, corner)
+        }
+        FloatingActionButton(
+            onClick = rememberSecureClick(action = if (game.isEnded) onRankingClick else onDiceClick),
+            backgroundColor = MmColors.Accent,
+            contentColor = MmColors.White,
+            modifier = Modifier
+                .align(fabCorner.alignment())
+                .padding(MmDimens.StandardMargin)
+                // MS2 asks for 64dp, but the FloatingActionButton (fabSize normal) draws at 56dp
+                .size(56.dp)
+                .testTag("fabGameTable"),
+        ) {
+            Icon(
+                painter = painterResource(if (game.isEnded) Res.drawable.ic_trophy_white else Res.drawable.ic_dice),
+                contentDescription = stringResource(Res.string.throw_dice),
             )
         }
-        Box(Modifier.fillMaxSize()) {
-            when (seatsArrangement) {
-                SeatsArrangement.RANKING -> SeatsByRanking(
-                    game = game,
-                    states = states,
-                    seatsDiffs = tableDiffs.seatsDiffs,
-                    showDiffs = showDiffs,
-                    isDiffsButtonVisible = isDiffsCalcsFeatureEnabled,
-                    onSeatClick = { if (!game.isEnded) onSeatClick(it) },
-                    onToggleDiffs = onToggleDiffs,
-                )
-                else -> SeatsBySeat(
-                    game = game,
-                    arrangement = seatsArrangement,
-                    states = states,
-                    seatsDiffs = tableDiffs.seatsDiffs,
-                    showDiffs = showDiffs,
-                    isDiffsButtonVisible = isDiffsCalcsFeatureEnabled,
-                    onSeatClick = { if (!game.isEnded) onSeatClick(it) },
-                    onToggleDiffs = onToggleDiffs,
+    }
+
+    // Uses the window size: a BoxWithConstraints here adds a subcomposition, and the iOS tests then crashed now and then on teardown
+    val isLandscape = LocalWindowInfo.current.containerSize.let { it.width > it.height }
+    Box(Modifier.fillMaxSize().background(MmColors.GrayLight)) {
+        Column(Modifier.fillMaxSize()) {
+            if (game.gameName.isNotEmpty()) {
+                Text(
+                    text = game.gameName,
+                    color = MmColors.GrayDiffs,
+                    fontWeight = FontWeight.Bold,
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 20.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = if (isLandscape) GameNameCornerClearance else 0.dp)
+                        .padding(MmDimens.StandardMargin)
+                        .testTag("tvGameTableGameName"),
                 )
             }
-            // Round number labels in the corners not used by the FAB
-            Corner.entries.filter { it != fabCorner }.forEach { corner ->
-                RoundNumberLabel(game, corner)
-            }
-            FloatingActionButton(
-                onClick = rememberSecureClick(action = if (game.isEnded) onRankingClick else onDiceClick),
-                backgroundColor = MmColors.Accent,
-                contentColor = MmColors.White,
-                modifier = Modifier
-                    .align(fabCorner.alignment())
-                    .padding(MmDimens.StandardMargin)
-                    // MS2 asks for 64dp, but the FloatingActionButton (fabSize normal) draws at 56dp
-                    .size(56.dp)
-                    .testTag("fabGameTable"),
-            ) {
-                Icon(
-                    painter = painterResource(if (game.isEnded) Res.drawable.ic_trophy_white else Res.drawable.ic_dice),
-                    contentDescription = stringResource(Res.string.throw_dice),
-                )
+            Box(Modifier.fillMaxSize()) {
+                when (seatsArrangement) {
+                    SeatsArrangement.RANKING -> SeatsByRanking(
+                        game = game,
+                        states = states,
+                        seatsDiffs = tableDiffs.seatsDiffs,
+                        showDiffs = showDiffs,
+                        isDiffsButtonVisible = isDiffsCalcsFeatureEnabled,
+                        onSeatClick = { if (!game.isEnded) onSeatClick(it) },
+                        onToggleDiffs = onToggleDiffs,
+                    )
+                    else -> SeatsBySeat(
+                        game = game,
+                        arrangement = seatsArrangement,
+                        states = states,
+                        seatsDiffs = tableDiffs.seatsDiffs,
+                        showDiffs = showDiffs,
+                        isDiffsButtonVisible = isDiffsCalcsFeatureEnabled,
+                        onSeatClick = { if (!game.isEnded) onSeatClick(it) },
+                        onToggleDiffs = onToggleDiffs,
+                    )
+                }
+                if (!isLandscape) corners()
             }
         }
+        if (isLandscape) corners()
     }
 }
+
+/** Space each side of the game name keeps free for the corner labels and the FAB in landscape. */
+private val GameNameCornerClearance = 80.dp
 
 private fun Corner.alignment(): Alignment =
     when (this) {
@@ -250,26 +279,34 @@ private fun SeatsBySeat(
     val penalties = game.getPlayersPenaltiesByCurrentSeat()
     val margin = MmDimens.StandardMargin
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    // Change from MS2: on short tables (phones in landscape) MS2 squeezes the West and East seats until only
-    // their wind icon shows. Here every seat turns into one row (icon, points, penalty, name): North and South
-    // beside the diffs button, West above it and East below it, so all four players stay visible.
-    val isRow = maxHeight < COMPACT_TABLE_MAX_HEIGHT
+    // Change from MS2: on short tables (phones in landscape, 7" tablets in landscape) MS2 squeezes the West and East
+    // seats until only their wind icon shows, or cuts their name. Here the seats stay vertical (icon, points, penalty,
+    // name) whenever they fit: first with the MS2 margins, then with smaller ones ([SeatsLayout.TIGHT]). Only when
+    // they do not fit, every seat turns into one row: North and South beside the diffs button, West above it and East
+    // below it, so all four players stay visible.
+    val fullMargin = if (arrangement == SeatsArrangement.OUT) margin else margin * 3
+    val tightMargin = MmDimens.HalfMargin
 
     @Composable
-    fun SeatAt(seat: TableWinds) {
+    fun SeatAt(seat: TableWinds, layout: SeatsLayout, extraModifier: Modifier) {
         val index = seat.code
+        val isRow = layout == SeatsLayout.ROW
+        // Space between the West and East seats and the diffs button
+        val gap = when (layout) {
+            SeatsLayout.FULL -> fullMargin
+            else -> tightMargin
+        }
         val (rotation, paddingModifier) = when (arrangement) {
             // On short tables North and South rows are not turned: turned, they would be taller than the table
             SeatsArrangement.OUT -> when (seat) {
-                TableWinds.EAST -> 0f to Modifier.padding(top = if (isRow) MmDimens.HalfMargin else margin)
+                TableWinds.EAST -> 0f to Modifier.padding(top = gap)
                 TableWinds.SOUTH -> if (isRow) 0f to Modifier.padding(horizontal = margin) else -90f to Modifier.padding(bottom = margin)
-                TableWinds.WEST -> 180f to Modifier.padding(top = if (isRow) MmDimens.HalfMargin else margin)
+                TableWinds.WEST -> 180f to Modifier.padding(top = gap)
                 else -> if (isRow) 0f to Modifier.padding(horizontal = margin) else 90f to Modifier.padding(bottom = margin)
             }
             else -> when (seat) {
-                TableWinds.EAST -> 0f to Modifier.padding(top = if (isRow) MmDimens.HalfMargin else margin * 3)
-                TableWinds.WEST -> 0f to Modifier.padding(bottom = if (isRow) MmDimens.HalfMargin else margin * 3)
+                TableWinds.EAST -> 0f to Modifier.padding(top = gap)
+                TableWinds.WEST -> 0f to Modifier.padding(bottom = gap)
                 else -> 0f to if (isRow) Modifier.padding(horizontal = margin) else Modifier
             }
         }
@@ -282,56 +319,92 @@ private fun SeatsBySeat(
             isEnded = game.isEnded,
             seatDiffs = seatsDiffs.getOrNull(index)?.takeIf { showDiffs },
             isRow = isRow,
+            // Tight seats: the diffs of West and East go beside them (at the end far from the diffs button), so the
+            // table keeps its vertical seats while the diffs show
+            diffsBeside = when {
+                layout != SeatsLayout.TIGHT || arrangement == SeatsArrangement.OUT -> null
+                seat == TableWinds.WEST -> Alignment.Top
+                seat == TableWinds.EAST -> Alignment.Bottom
+                else -> null
+            },
             onClick = { onSeatClick(seat) },
-            modifier = Modifier
+            modifier = extraModifier
                 .testTag("iGameTableSeat" + seat.name.lowercase().replaceFirstChar { it.uppercase() })
                 .graphicsLayer(rotationZ = rotation)
                 .then(paddingModifier),
         )
     }
 
-    Layout(
-        content = {
-            DiffsButton(isDiffsButtonVisible, onToggleDiffs)
-            SeatAt(TableWinds.EAST)
-            SeatAt(TableWinds.SOUTH)
-            SeatAt(TableWinds.WEST)
-            SeatAt(TableWinds.NORTH)
-        },
-        modifier = Modifier.fillMaxSize().testTag("iTableSeatsBySeat"),
-    ) { measurables, constraints ->
+    /** [isProbe]: only measured, to know if the vertical seats fit; never shown, so without semantics. */
+    @Composable
+    fun Seats(layout: SeatsLayout, isProbe: Boolean = false) {
+        val extraModifier = if (isProbe) Modifier.clearAndSetSemantics {} else Modifier
+        CompositionLocalProvider(LocalIsMeasureProbe provides isProbe) {
+            DiffsButton(isDiffsButtonVisible, onToggleDiffs, extraModifier)
+            SeatAt(TableWinds.EAST, layout, extraModifier)
+            SeatAt(TableWinds.SOUTH, layout, extraModifier)
+            SeatAt(TableWinds.WEST, layout, extraModifier)
+            SeatAt(TableWinds.NORTH, layout, extraModifier)
+        }
+    }
+
+    SubcomposeLayout(Modifier.fillMaxSize().testTag("iTableSeatsBySeat")) { constraints ->
         // MS2 RelativeLayout: each seat only gets the space on its side of the diffs button (layout_above,
-        // layout_below, layout_toRightOf, layout_toLeftOf). On short tables (landscape phones) the West and
-        // East seats are squeezed like in MS2: the wind icon shrinks to fit and the rest gets no height.
+        // layout_below, layout_toRightOf, layout_toLeftOf).
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val width = constraints.maxWidth
         val height = constraints.maxHeight
-        val button = measurables[0].measure(loose)
+        val fullSeats = subcompose("fullProbe") { Seats(SeatsLayout.FULL, isProbe = true) }
+        val tightSeats = subcompose("tightProbe") { Seats(SeatsLayout.TIGHT, isProbe = true) }
+        val button = tightSeats[0].measure(loose)
         val cx = width / 2
         val cy = height / 2
         val buttonLeft = cx - button.width / 2
         val buttonTop = cy - button.height / 2
         val buttonRight = buttonLeft + button.width
         val buttonBottom = buttonTop + button.height
-        val east = measurables[1].measure(loose.copy(maxHeight = (height - buttonBottom).coerceAtLeast(0)))
-        val south = measurables[2].measure(loose.copy(maxWidth = (width - buttonRight).coerceAtLeast(0)))
-        val west = measurables[3].measure(loose.copy(maxHeight = buttonTop.coerceAtLeast(0)))
-        val north = measurables[4].measure(loose.copy(maxWidth = buttonLeft.coerceAtLeast(0)))
+        // Turned seats (OUT arrangement) take their width as height on the screen
+        fun Measurable.screenHeight(isTurned: Boolean) = if (isTurned) maxIntrinsicWidth(height) else maxIntrinsicHeight(width)
+        val isOut = arrangement == SeatsArrangement.OUT
+        // The probes include the paddings: the West and East seats must fit above and below the diffs button
+        fun List<Measurable>.fit() = this[1].maxIntrinsicHeight(width) <= height - buttonBottom &&
+            this[3].maxIntrinsicHeight(width) <= buttonTop &&
+            this[2].screenHeight(isOut) <= height && this[4].screenHeight(isOut) <= height
+        val seatsLayout = when {
+            fullSeats.fit() -> SeatsLayout.FULL
+            tightSeats.fit() -> SeatsLayout.TIGHT
+            else -> SeatsLayout.ROW
+        }
+        // One slot for every layout: a second slot would stay in the tree (and in the semantics) when not used
+        val seats = subcompose("seats") { Seats(seatsLayout) }
+        val east = seats[1].measure(loose.copy(maxHeight = (height - buttonBottom).coerceAtLeast(0)))
+        val south = seats[2].measure(loose.copy(maxWidth = (width - buttonRight).coerceAtLeast(0)))
+        val west = seats[3].measure(loose.copy(maxHeight = buttonTop.coerceAtLeast(0)))
+        val north = seats[4].measure(loose.copy(maxWidth = buttonLeft.coerceAtLeast(0)))
+        val shownButton = seats[0].measure(loose)
         layout(width, height) {
-            button.place(buttonLeft, buttonTop)
+            shownButton.place(buttonLeft, buttonTop)
             east.place(cx - east.width / 2, buttonTop + button.height) // below the button
             west.place(cx - west.width / 2, buttonTop - west.height) // above the button
             south.place(buttonLeft + button.width, cy - south.height / 2) // right of the button
             north.place(buttonLeft - north.width, cy - north.height / 2) // left of the button
         }
     }
-    }
+}
+
+/** How the by-seat table shows its seats, from the MS2 one to the most compact one. */
+private enum class SeatsLayout {
+    /** Vertical seats with the MS2 margins. */
+    FULL,
+    /** Vertical seats closer to the diffs button, when the MS2 margins do not leave room for them. */
+    TIGHT,
+    /** One row for each seat, when vertical seats do not fit (phones in landscape). */
+    ROW,
 }
 
 /**
- * Below this table height the full West and East seats (about 86dp each, plus 48dp of margin) do not fit above
- * and below the 48dp diffs button, so they turn into rows. Phones in landscape have about 175dp; portrait
- * phones and tablets have more than 500dp.
+ * Below this table height the four ranking rows do not fit one below the other, so they go in two columns.
+ * Phones in landscape have about 175dp; portrait phones and tablets have more than 500dp.
  */
 private val COMPACT_TABLE_MAX_HEIGHT = 320.dp
 
@@ -348,17 +421,75 @@ private fun SeatBySeat(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isRow: Boolean = false,
+    diffsBeside: Alignment.Vertical? = null,
 ) {
     if (isRow) {
         SeatBySeatRow(wind, points, penalty, name, state, isEnded, seatDiffs, onClick, modifier)
         return
     }
+    val clickableModifier = modifier.clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = rememberSecureClick(action = onClick),
+    )
+    if (seatDiffs != null && diffsBeside != null) {
+        // The seat stays in the center (the same width on both sides) and the diffs go to its end
+        Layout(
+            content = {
+                SeatBySeatColumn(wind, points, penalty, name, state, isEnded, seatDiffs = null)
+                DiffsSmallTable(seatDiffs)
+            },
+            modifier = clickableModifier,
+            measurePolicy = SeatWithDiffsBesideMeasurePolicy(diffsBeside),
+        )
+    } else {
+        SeatBySeatColumn(wind, points, penalty, name, state, isEnded, seatDiffs, clickableModifier)
+    }
+}
+
+/** A seat (first child) in the center and its diffs (second child) at its end, aligned by [diffsAlignment]. */
+private class SeatWithDiffsBesideMeasurePolicy(private val diffsAlignment: Alignment.Vertical) : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val gap = MmDimens.HalfMargin.roundToPx()
+        val diffs = measurables[1].measure(loose)
+        val side = diffs.width + gap
+        val column = measurables[0].measure(loose.copy(maxWidth = (loose.maxWidth - 2 * side).coerceAtLeast(0)))
+        val height = maxOf(column.height, diffs.height)
+        return layout(column.width + 2 * side, height) {
+            column.place(side, 0)
+            diffs.place(side + column.width + gap, diffsAlignment.align(diffs.height, height))
+        }
+    }
+
+    // The diffs are beside the seat: the height is the tallest of both
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        maxOf(measurables[0].maxIntrinsicHeight(width), measurables[1].maxIntrinsicHeight(width))
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        maxOf(measurables[0].minIntrinsicHeight(width), measurables[1].minIntrinsicHeight(width))
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables[0].maxIntrinsicWidth(height) + 2 * (measurables[1].maxIntrinsicWidth(height) + MmDimens.HalfMargin.roundToPx())
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables[0].minIntrinsicWidth(height) + 2 * (measurables[1].minIntrinsicWidth(height) + MmDimens.HalfMargin.roundToPx())
+}
+
+/** Wind icon, points, penalty and name, one below the other (MS2 "custom_table_seat_by_seat"). */
+@Composable
+private fun SeatBySeatColumn(
+    wind: TableWinds,
+    points: Int,
+    penalty: Int,
+    name: String,
+    state: SeatState,
+    isEnded: Boolean,
+    seatDiffs: SeatDiffs?,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = modifier.clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = rememberSecureClick(action = onClick),
-        ),
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         WindIcon(wind, state.color)
@@ -369,7 +500,7 @@ private fun SeatBySeat(
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             textAlign = TextAlign.Center,
-            modifier = Modifier.testTag("tvTableSeatBySeatPoints"),
+            modifier = Modifier.withoutSemanticsInProbe().testTag("tvTableSeatBySeatPoints"),
         )
         PenaltyPoints(penalty, isEnded, Modifier.offset(y = (-8).dp))
         Text(
@@ -380,13 +511,13 @@ private fun SeatBySeat(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.width(164.dp).testTag("tvTableSeatBySeatName"),
+            modifier = Modifier.withoutSemanticsInProbe().width(164.dp).testTag("tvTableSeatBySeatName"),
         )
         seatDiffs?.let { DiffsSmallTable(it) }
     }
 }
 
-/** A seat in one row, for short tables (see [COMPACT_TABLE_MAX_HEIGHT]). Same texts and test tags as [SeatBySeat]. */
+/** A seat in one row, for short tables (when the full seats do not fit). Same texts and test tags as [SeatBySeat]. */
 @Composable
 private fun SeatBySeatRow(
     wind: TableWinds,
@@ -416,7 +547,7 @@ private fun SeatBySeatRow(
                 fontSize = MmDimens.TablePlayerPoints,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                modifier = Modifier.testTag("tvTableSeatBySeatPoints"),
+                modifier = Modifier.withoutSemanticsInProbe().testTag("tvTableSeatBySeatPoints"),
             )
             PenaltyPoints(penalty, isEnded, Modifier.padding(start = MmDimens.HalfMargin))
             Spacer(Modifier.width(MmDimens.StandardMargin))
@@ -427,10 +558,11 @@ private fun SeatBySeatRow(
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 164.dp).testTag("tvTableSeatBySeatName"),
+                modifier = Modifier.withoutSemanticsInProbe().widthIn(max = 164.dp).testTag("tvTableSeatBySeatName"),
             )
+            // Beside the name, not below it: the row keeps its height, so it never covers the seat below
+            seatDiffs?.let { DiffsSmallTable(it, Modifier.padding(start = MmDimens.StandardMargin)) }
         }
-        seatDiffs?.let { DiffsSmallTable(it) }
     }
 }
 
@@ -441,7 +573,7 @@ private fun PenaltyPoints(penalty: Int, isEnded: Boolean, modifier: Modifier = M
             text = penalty.formatSigned(),
             color = if (penalty < 0) MmColors.Red else MmColors.Primary,
             fontSize = MmDimens.TablePlayerPenaltyPoints,
-            modifier = modifier,
+            modifier = Modifier.withoutSemanticsInProbe().then(modifier),
         )
     }
 }
